@@ -102,16 +102,19 @@ Permissible values travel a **second path**, separate from the hourly model sync
 
 ### 6.1 Which list validates a property
 
-During validation the Portal asks MDB, through STS (`https://sts.cancer.gov/v2/terms/model-pvs/<MODEL>/<property>`), for each property's permissible values by **model, version, and property**. Since EDPs went live in early September 2026, MDB answers from `Type:` and `Enum:` only:
+During validation the Portal asks MDB, through STS (`https://sts.cancer.gov/v2/terms/model-pvs/<MODEL>/<property>`), for each property's permissible values by **model, version, and property**. A caDSR CDE in `Term:` comes first:
 
 | Property in your YAML | What validates submissions |
 |---|---|
-| `Enum:` with literal values | That list |
-| `Enum:` with one reference to a caDSR CDE or a CRDC EDP | That value set, at the referenced version |
-| `useNullCDE: Yes` in the property's caDSR `Term:` entry | Adds the standard null values to either of the above |
-| `Type: string`, `integer`, `number`, or a pattern | **No list.** Any value of that type |
+| A caDSR `Term:` CDE that has its own permissible values | That CDE's list, **whatever `Type:` or `Enum:` say** |
+| `Enum:` with literal values, and no `Term:` CDE with a list | That list |
+| `Enum:` with one reference to a caDSR CDE or a CRDC EDP, and no `Term:` CDE with a list | That value set, at the referenced version |
+| `useNullCDE: Yes` in the property's caDSR `Term:` entry | Adds the standard null values to any of the above |
+| `Type: string`, `integer`, `number`, or a pattern, and no `Term:` CDE with a list | **No list.** Any value of that type |
 
-**`Term:` is not examined.** A `Term:` records what the property means; it does not supply values, even when it names an enumerated CDE. Before September 2026 the Portal did pull values from `Term:`, and models written in that era (including CTDC's) still have many properties with a CDE in `Term:` and `Type: string`. Those properties now accept free text. To enforce a CDE's values, reference it in `Enum:` as well. The [MDF Property Playbook](./mdf-property-playbook.md) (Sections 6 to 8) has the syntax, and the [Versioning Rulebook](./versioning-rulebook.md) has the classification rules.
+**A `Term:` CDE with a list validates.** Verified on 23 December 2026: for ICDC 2.1.0, STS returns the 24 values of CDE 11160683 for `clinical_study_type`, which names that CDE in `Term:` only. The MDF still does not declare such lists, so bento-mdf and the Data Model Navigator show those properties as free text. To make the model say what the Portal enforces, name the same CDE and version in `Enum:` as well (Versioning Rulebook, Section 4.4: a MINOR change).
+
+**A `Term:` can also override an `Enum:`.** When a property has an `Enum:` and its caDSR `Term:` CDE has its own permissible values, STS serves the `Term:` CDE's list and ignores the `Enum:` (confirmed by the MDB team, December 2026). So a property's `Term:` must name the same CDE as its `Enum:`, a CDE with no value list, or be removed. The [MDF Property Playbook](./mdf-property-playbook.md) (Sections 6 to 8) has the syntax, and the [Versioning Rulebook](./versioning-rulebook.md) has the classification rules.
 
 The Portal ignores `Tags`, and validates only against the official value strings. NCIt synonyms appear in error messages as suggestions but never pass validation.
 

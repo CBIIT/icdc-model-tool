@@ -332,19 +332,20 @@ Other keys (for example `Original Source: NCI Std`, seen in some CRDC models) pa
 
 ### 6.2 What a `Term:` does and does not do
 
-**A `Term:` says what the property means. It does not decide what values are valid.** Since EDPs went live in early September 2026, the Submission Portal never looks at `Term:` to find permissible values (confirmed by the MDB team in #data-modeling, August and September 2026). Before that, the Portal pulled a bound CDE's values from `Term:`; that behavior was never part of MDF and is gone.
+**A `Term:` says what the property means, and when its caDSR CDE has permissible values, it also decides the list the Portal validates against, whatever the `Type:` or `Enum:` say.** STS (`/terms/model-pvs`) gives a `Term:` CDE with a list precedence and uses the `Enum:` only when the `Term:` CDE has no list (MDB design, confirmed in #data-modeling, December 2026). Verified on 23 December 2026: for ICDC 2.1.0, STS returns CDE 11160683's 24 values for `clinical_study_type` (`Term:` only, a list of strings). Guidance from August and September 2026 said the Portal never looks at `Term:`; that is not what STS serves.
 
-What validates a property today is decided only by `Type:` or `Enum:`:
+What validates a property:
 
 | The property has | What the Portal validates against |
 |---|---|
-| `Enum:` with literal values | That list |
-| `Enum:` with one term reference (a caDSR CDE or a CRDC EDP) | That value set, served by MDB through STS (Section 8) |
-| `Type: string` | **Nothing: free text**, whatever the `Term:` says |
-| `Type: integer` or `number` | Any number of that type |
+| A caDSR `Term:` CDE with its own list | That CDE's list, whatever the `Type:` or `Enum:` |
+| `Enum:` with literal values | That list, unless a `Term:` CDE has its own list |
+| `Enum:` with one term reference (a caDSR CDE or a CRDC EDP) | That value set, served by MDB through STS (Section 8), unless a different `Term:` CDE has its own list |
+| `Type: string`, and no `Term:` CDE with a list | **Nothing: free text** |
+| `Type: integer` or `number`, and no `Term:` CDE with a list | Any number of that type |
 | `Type: {pattern}` | The regular expression |
 
-So a property bound to an enumerated CDE in `Term:` with `Type: string` accepts any text. **To validate against a CDE's permissible values, reference the CDE in both places:** `Term:` for meaning, `Enum:` for values.
+So a property bound to an enumerated CDE in `Term:` with `Type: string` is validated against that CDE, but its MDF does not say so: bento-mdf and the Data Model Navigator show it as free text. **Reference the CDE in both places:** `Term:` for meaning, `Enum:` so the model declares the list the Portal already enforces.
 
 ```yaml
   assessment_timepoint:
@@ -364,6 +365,19 @@ So a property bound to an enumerated CDE in `Term:` with `Type: string` accepts 
 ```
 
 A CDE whose value domain is not enumerated (free text, numbers, dates) is annotated with `Term:` alone and constrained by `Type:`. The Portal reads the type from `Type:`, not from the CDE, so set it from the CDE's datatype: `string`, `integer`, or `number`. A made-up type such as `Type: Common Data Element` fails the schema.
+
+#### Competing value sources
+
+When a property has an `Enum:`, check its `Term:` CDE:
+
+| `Term:` CDE | `Enum:` | List STS serves |
+|---|---|---|
+| The same CDE and version | Reference to that CDE | That CDE's list (no conflict) |
+| A CDE with **no** value list (free text, or an external URL) | Anything | The `Enum:` list |
+| A **different** CDE that **has** its own value list | A different CDE, a CRDC EDP, or a literal list | **The `Term:` CDE's list. The `Enum:` is ignored** |
+
+**Rule: if a property has an `Enum:`, its `Term:` must name the same CDE, a CDE with no value list, or be removed.** Example from CTDC: `ctep_disease_term` had caDSR CDE 16464896 (20 values) in `Term:` and CRDC EDP CRDC0010 v2 (262 values) in `Enum:`; STS served the 20 until the `Term:` was removed. No ICDC property has both a `Term:` CDE and an `Enum:` today.
+
 
 ### 6.3 More than one term
 
@@ -398,10 +412,10 @@ The Portal ignores `Tags` everywhere (node-level tags can drive viewers). They a
 
 ### 6.5 Removing a CDE as a value source
 
-Because `Term:` no longer drives values, "disabling a CDE" now means changing the `Enum:`, not commenting out `Term:`:
+Because a `Term:` CDE with a list validates whatever the `Type:` or `Enum:` say, disabling a CDE means removing it from both:
 
-* *To stop validating against the CDE*: replace the `Enum:` reference with `Type: string` (free text) or a literal `Enum:` list. Keep the `Term:` if the CDE still describes the meaning.
-* *To change what the property means*: edit or remove the `Term:` entry. Record why in `Desc`.
+* *To stop validating against the CDE*: replace the `Enum:` reference with `Type: string` (free text) or a literal `Enum:` list, **and** remove the CDE from `Term:` or replace it with a CDE that has no list. Record the meaning in `Desc` if no `Term:` remains.
+* *To change what the property means*: edit or remove the `Term:` entry. Record why in `Desc`. A new `Term:` CDE with its own list replaces the property's list (Section 6.2, "Competing value sources").
 
 Both are classified with the Rulebook before merging.
 
@@ -429,7 +443,7 @@ It passes the schema (it is a string), but it means the property has no real def
 
 Rules:
 
-* *It adds to a value list.* It works with a literal `Enum:` or an `Enum:` reference. On a `Type: string` property it adds nothing, because free text already accepts any value.
+* *It adds to a value list.* It works with a literal `Enum:`, an `Enum:` reference, or the list of a `Term:` CDE. On a `Type: string` property whose `Term:` CDE has no list it adds nothing, because free text already accepts any value.
 * *Requiredness is independent.* A `Req: 'Yes'` property can use null values; a submitter then supplies "Not Reported" rather than leaving the cell empty.
 * *Placement, verified against bento-mdf 0.13.6:*
 
@@ -741,7 +755,8 @@ Each row was tested against bento-mdf 0.13.6. "Nothing" means the mistake reache
 | **`useNullCDE` at the property level** | Passes | **Silently ignored** | Null values not accepted |
 | **`useNullCDE` on a non-caDSR term** | Passes | **Silently ignored** | Null values not accepted |
 | `Type: Common Data Element` (or another invented type) | :x: Error | Accepted as-is | The Portal falls back to string: free text |
-| **Enumerated CDE in `Term:` only, with `Type: string`** | Passes | Passes | **Free text: the CDE's values are not enforced** |
+| **Enumerated CDE in `Term:` only, with `Type: string`** | Passes | Passes | **The Portal enforces the CDE's values, but the MDF, bento-mdf, and the Navigator show free text.** Name the CDE in `Enum:` too |
+| **`Term:` CDE with its own list, and an `Enum:` pointing somewhere else** | Passes | Passes | **STS serves the `Term:` CDE's list; the `Enum:` is ignored** |
 | **`Code: 'TBD'`** | Passes | Passes | **No real definition; as an `Enum:` reference, validation fails** |
 | **Unit or `Type` change shipped as MINOR or PATCH** | Passes | Passes | **Existing data misread** |
 
