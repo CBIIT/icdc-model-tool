@@ -19,10 +19,10 @@
 | Rename a property, node, or relationship | **MAJOR** | A rename is a remove plus an add |
 | Loosen `Req` (`'Yes'` to `'No'` or `Preferred`) | **MINOR** | Loosening a constraint |
 | Tighten `Req` (`'No'` or `Preferred` to `'Yes'`) | **MAJOR** | Tightening a constraint |
-| Change `Type`: any change, including `string` to a list, adding or changing `units`, or "fixing" it | **MAJOR** | Values cast, store, and query differently |
+| Change `Type`: any change, including `string` to a list, adding or changing `units`, or "fixing" it | **MAJOR**, or **MINOR** with escape hatch 1 or 3 | Values cast, store, and query differently |
 | `Enum:` value added | **MINOR** | Vocabulary expands; old values still valid |
 | `Enum:` value removed, commented out, or respelled | **MAJOR** | Previously valid data now fails validation |
-| `Type:` replaced by an `Enum:` (literal or reference) | **MAJOR**, or **MINOR** with the coverage check | Narrows from free text to a list; see Section 4.4 |
+| `Type:` replaced by an `Enum:` (literal or reference) | **MAJOR**, or **MINOR** with the coverage check or escape hatch 3 | Narrows from free text to a list; see Section 4.4 |
 | `Type:` replaced by an `Enum:` naming the same CDE and version as the `Term:` | **MINOR** | No accepted value changes: the Portal already served the `Term:` CDE's list (Section 1.1) |
 | `Enum:` replaced by `Type: string` | **MINOR** | Relaxes to free text, unless a `Term:` CDE with a list still validates it |
 | `Enum:` reference swapped, or moved to a later caDSR CDE version | **MAJOR**, or **MINOR** with the coverage check | A different value set, or one that may have lost values |
@@ -209,7 +209,7 @@ MATCH (n:<node>) WHERE n.<property> IS NOT NULL
 RETURN DISTINCT n.<property> AS value, count(*) AS records ORDER BY value
 ```
 
-**With the result in the PR showing full coverage, MINOR. Without it, or with gaps, MAJOR.** Re-run it at release time if data landed in between. Include any null values previously supplied by `useNullCDE`.
+**With the result in the PR showing full coverage, MINOR. Without it, or with gaps, MAJOR**, unless every gap is in a closed study (escape hatch 3, Section 6). Re-run it at release time if data landed in between. Include any null values previously supplied by `useNullCDE`.
 
 **Residual case, accepted deliberately:** the check protects values *in the data*. A value that was accepted before, is absent from the new list, and was never submitted will now be rejected. This is accepted as MINOR on the condition that **the release notes name the property and state its new value source**.
 
@@ -281,14 +281,19 @@ No effect on validation. Check whether the Navigator or application renders valu
 2. **Classify every hunk** with Sections 4 and 5. A scratch table of change to class is enough. For any `Enum:` hunk, check the `Code:` first.
 3. **Take the maximum:** MAJOR over MINOR over PATCH.
 4. **Apply the bump**, resetting lower digits.
-5. **Write the release notes from the same table**, so notes and number cannot disagree. Every MAJOR-class item gets a `**Breaking change**: <what stops validating>` line. Every disabled CDE gets a line naming the property and stating that its accepted values are now the model's list.
+5. **Write the release notes from the same table**, so notes and number cannot disagree. Every MAJOR-class item goes under the `💥 Breaking Changes` heading as `* **<Label>**: <what stops validating>` (Contribution SOP, Section 5, step 2). Every disabled CDE gets a line naming the property and stating that its accepted values are now the model's list.
 
-### The two escape hatches
+### The three escape hatches
 
-Both replace a guess with a query, and both require the result in the PR.
+Each replaces a guess with evidence, and each requires that evidence in the PR.
 
 1. **No submitted data.** Any MAJOR in Section 4 or 5 drops to MINOR if the property holds nothing: `MATCH (n) WHERE n.<property> IS NOT NULL RETURN count(*)` returns 0.
 2. **Coverage on a change of value source** (Section 4.4): the new list contains every value in the data.
+3. **Data only in closed studies.** A change that narrows accepted values (Sections 4.4 and 5) or changes a `Type` drops to MINOR if every study holding data for the property is closed: fully loaded, and never to be submitted or revalidated again. A breaking change matters when someone must resubmit data that used to pass; a closed study never will, so its loaded values stay as they are and break no one.
+   * **Evidence in the PR:** the studies that hold data for the property (the Cypher count grouped by study), and the data owner's confirmation that each is closed.
+   * **For a `Type` change, also confirm** that the backend and the portal do not depend on the stored type, since records loaded later are stored with the new type alongside the old.
+   * **Does not apply** to removals, renames, `Req` tightening, a new required property or relationship end, or a tightened multiplicity. Those change what every future submission must contain, whatever data is already loaded.
+   * **Release notes** still name the property and its new value source, as for the residual case in Section 4.4.
 
 ### When there is genuine disagreement
 
@@ -310,7 +315,7 @@ Most MAJOR-class changes can be staged across two releases:
 | Set the old property to `Req: 'No'`; write "Deprecated: use `<new>`" in its `Desc` | |
 | Add the new enum value; keep the old one | Remove the old value |
 | Add the new node; load both | Remove the old node |
-| Announce under a **Deprecated** heading in the release notes | Restate in the breaking-change line |
+| Announce under a **Deprecated** heading in the release notes | Restate under 💥 Breaking Changes |
 
 MDF has no deprecation flag, so deprecation is real only when it is **written into the model** (`Desc`) and the release notes, and it **names the removal target** ("planned for removal in 3.0.0").
 
@@ -328,17 +333,17 @@ Copy into the description of the `develop` to `master` pull request.
 - [ ] Any `Enum:` to `Type: string` change: release note says the field is now unvalidated
 - [ ] Any `useNullCDE` removed from a property with a value list: MAJOR, or escape hatch 1
 - [ ] Any `Term:` change that redefines a property (concept, unit, scale): MAJOR
-- [ ] Escape hatches, if claimed, backed by query results in the PR
+- [ ] Escape hatches, if claimed, backed by query results in the PR; escape hatch 3 also names each study holding data and confirms it is closed
 
 **Files**
 - [ ] `model-desc/icdc-model.yml` `Version:` holds the release number
-- [ ] `model-desc/version.md` has an entry for that number, with `**Breaking change**` lines for MAJOR items
+- [ ] `model-desc/version.md` has an entry for that number in the release notes layout (Contribution SOP, Section 5, step 2), with every MAJOR item under 💥 Breaking Changes
 - [ ] `Props:` lists and `PropDefinitions:` changed together
 - [ ] No `Code: 'TBD'`; every property declares a quoted `Req:`
 
 **Release**
 - [ ] Tag created on `master` after the merge, equal to the YAML number, digits only
-- [ ] GitHub Release created with the notes
+- [ ] GitHub Release titled `ICDC Data Model v.<version>`, with the notes and the pull request list (Contribution SOP, Section 5, step 6)
 - [ ] `cache/content.json` on `stage` and `prod` in `CBIIT/crdc-datahub-models` shows the new version
 - [ ] Spot-checked in the Navigator in each environment
 
