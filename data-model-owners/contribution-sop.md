@@ -153,7 +153,7 @@ Feature branches never carry their own version bumps.
 
 4. **Merge into `master`.**
 
-5. **Tag the merge commit on `master`** with exactly the YAML version, without a `v` and without any suffix. Tag **Monday to Thursday, before 12:30 PM Central**: MDB loads new tags in a daily job and promotes them nightly, so a tag pushed after that time, or on a Friday, reaches STS a day or more later (step 7):
+5. **Tag the merge commit on `master`** with exactly the YAML version, without a `v` and without any suffix. Tag **Monday to Thursday, before 5:00 PM Central**. MDB checks `CBIIT/bento-mdb-workflow` for new tags twice a day, at 1:05 PM and 5:35 PM Central (an hour later during daylight saving time), loads them, and promotes them to Stage and Prod at 10:30 PM Central, so a tag pushed after the second check reaches STS a day later. If a release cannot wait, the MDB team can run the load and the promotion by hand; ask in #data-modeling (step 7):
 
    ```bash
    git checkout master && git pull origin master
@@ -172,7 +172,7 @@ Feature branches never carry their own version bumps.
      3. The sections of the `version.md` entry from step 2, unchanged, with `##` headings
      4. A `## Pull requests` heading, followed by the list from GitHub's **Generate release notes** button and its Full Changelog link
 
-7. **Verify Stage and Prod** (Owner's Guide, Section 9). The model reaches the Navigator within the hour; its permissible values arrive only after MDB loads the tag (a daily job) and promotes it (nightly), so a tag pushed late in the day may not have values until the next morning. Do not announce the release until `cache/content.json` on both the `stage` and `prod` branches of `CBIIT/crdc-datahub-models` shows the new version **and** STS returns values for the changed properties. If a submission is waiting on the release, tell the submitter that their submission must be switched to the new model version, which resets its validation status (Owner's Guide, Section 6.3).
+7. **Verify Stage and Prod** (Owner's Guide, Section 9). The model reaches the Navigator within the hour; its permissible values arrive only after MDB loads the tag (twice daily) and promotes it (nightly), so values usually appear the morning after the tag is pushed (step 5). Do not announce the release until `cache/content.json` on both the `stage` and `prod` branches of `CBIIT/crdc-datahub-models` shows the new version **and** STS returns values for the changed properties. If a submission is waiting on the release, tell the submitter that their submission must be switched to the new model version, which resets its validation status (Owner's Guide, Section 6.3).
 
 8. **Bring `develop` level with `master`** so the merge commit exists on both branches:
 
